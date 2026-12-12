@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Moth Light</title>
+<meta name="claude:search" content="A small HTML5 canvas arcade game. You steer a moth through a night garden with the mouse, touch or arrow keys, catching fireflies to keep your glow alive while dodging swooping bats. Deep indigo night with warm amber light. Similar to endless dodge-and-collect arcade games.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--night:#1a1446;--sky:#2b2468;--glow:#ffcf5c;--moth:#f3e9c6;--bat:#8a3a6f;--ink:#f3e9c6;color-scheme:light dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--night:#120e33;--sky:#221c58}}
+:root[data-theme="dark"]{--night:#120e33;--sky:#221c58}
+html,body{height:100%;margin:0}
+body{background:var(--night);color:var(--ink);font-family:Fredoka,"Trebuchet MS",system-ui,sans-serif;overflow:hidden;touch-action:none}
+canvas{display:block;width:100%;height:100%}
+#hud{position:fixed;top:calc(env(safe-area-inset-top,0px) + 12px);left:16px;right:16px;display:flex;justify-content:space-between;font-size:1.1rem;pointer-events:none}
+#panel{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:24px}
+#panel div{max-width:30ch}
+h1{font-size:clamp(2.4rem,9vw,4rem);margin:0 0 .3em;color:var(--glow);font-weight:600;letter-spacing:.02em}
+p{line-height:1.45;margin:.4em 0 1.2em}
+button{font:600 1.15rem Fredoka,"Trebuchet MS",sans-serif;background:var(--glow);color:#2a1a00;border:0;border-radius:999px;padding:.7em 1.8em;cursor:pointer}
+button:focus-visible{outline:3px solid var(--moth);outline-offset:3px}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"><span id="sc">0 fireflies</span><span id="bs"></span></div>
+<div id="panel"><div>
+<h1>Moth Light</h1>
+<p id="msg">Your glow is fading. Catch fireflies to keep it bright, and stay clear of the bats.<br><small>Mouse, touch or arrow keys to fly.</small></p>
+<button id="go">Start flying</button>
+</div></div>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d'),panel=document.getElementById('panel'),sc=document.getElementById('sc'),bs=document.getElementById('bs'),msg=document.getElementById('msg'),go=document.getElementById('go');
+let W,H,dpr,m,flies,bats,stars,score,glow,t,run=false,tx,ty,keys={},best=0;
+try{best=+localStorage.getItem('mothBest')||0}catch(e){}
+const showBest=()=>bs.textContent=best?`Best ${best}`:'';showBest();
+function size(){dpr=devicePixelRatio||1;W=innerWidth;H=innerHeight;c.width=W*dpr;c.height=H*dpr;x.setTransform(dpr,0,0,dpr,0,0);stars=Array.from({length:70},()=>({x:Math.random()*W,y:Math.random()*H,r:Math.random()*1.4+.3}))}
+addEventListener('resize',size);size();
+function start(){m={x:W/2,y:H/2,a:0};tx=m.x;ty=m.y;flies=[];bats=[];score=0;glow=1;t=0;run=true;panel.classList.add('hide');sc.textContent='0 fireflies';for(let i=0;i<4;i++)addFly()}
+function addFly(){flies.push({x:40+Math.random()*(W-80),y:60+Math.random()*(H-120),p:Math.random()*6})}
+function addBat(){const l=Math.random()<.5,s=2+Math.random()*1.5+score*.06;bats.push({x:l?-40:W+40,y:60+Math.random()*(H-120),vx:l?s:-s,w:Math.random()*6,amp:20+Math.random()*40,y0:0});bats.at(-1).y0=bats.at(-1).y}
+const pt=e=>{const p=e.touches?e.touches[0]:e;tx=p.clientX;ty=p.clientY};
+addEventListener('pointermove',pt);addEventListener('touchmove',pt,{passive:true});
+addEventListener('keydown',e=>{keys[e.key]=1;if(!run&&(e.key==='Enter'||e.key===' '))start()});addEventListener('keyup',e=>keys[e.key]=0);
+go.onclick=start;
+function end(){run=false;if(score>best){best=score;try{localStorage.setItem('mothBest',best)}catch(e){}}showBest();
+msg.innerHTML=`You caught ${score} firefl${score===1?'y':'ies'}.${score===best&&score>0?'<br>That’s a new best!':''}`;go.textContent='Fly again';panel.classList.remove('hide');go.focus()}
+function step(){t++;
+ const k=6;if(keys.ArrowLeft)tx=m.x-k*8;if(keys.ArrowRight)tx=m.x+k*8;if(keys.ArrowUp)ty=m.y-k*8;if(keys.ArrowDown)ty=m.y+k*8;
+ tx=Math.max(10,Math.min(W-10,tx));ty=Math.max(10,Math.min(H-10,ty));
+ m.x+=(tx-m.x)*.09;m.y+=(ty-m.y)*.09;
+ glow-=.0011+score*.00003;if(glow<=0)return end();
+ flies.forEach((f,i)=>{f.p+=.05;if(Math.hypot(f.x-m.x,f.y-m.y)<26){flies.splice(i,1);score++;glow=Math.min(1,glow+.22);sc.textContent=`${score} firefl${score===1?'y':'ies'}`;addFly()}});
+ if(t%Math.max(40,110-score*3)===0)addBat();
+ bats=bats.filter(b=>{b.x+=b.vx;b.w+=.25;b.y=b.y0+Math.sin(b.x/50)*b.amp;if(Math.hypot(b.x-m.x,b.y-m.y)<24){end();}return b.x>-60&&b.x<W+60});
+}
+function draw(){
+ const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,getComputedStyle(document.documentElement).getPropertyValue('--sky'));g.addColorStop(1,'#0c0a24');x.fillStyle=g;x.fillRect(0,0,W,H);
+ x.fillStyle='#f3e9c6';stars.forEach(s=>{x.globalAlpha=.4+.3*Math.sin(t/30+s.x);x.beginPath();x.arc(s.x,s.y,s.r,0,7);x.fill()});x.globalAlpha=1;
+ if(!m)return;
+ // glow
+ const R=60+glow*160,rg=x.createRadialGradient(m.x,m.y,0,m.x,m.y,R);rg.addColorStop(0,`rgba(255,207,92,${.35*glow+.05})`);rg.addColorStop(1,'rgba(255,207,92,0)');x.fillStyle=rg;x.fillRect(m.x-R,m.y-R,R*2,R*2);
+ // fireflies
+ flies.forEach(f=>{const a=.6+.4*Math.sin(f.p*3);x.fillStyle=`rgba(255,220,110,${a})`;x.shadowColor='#ffcf5c';x.shadowBlur=14;x.beginPath();x.arc(f.x+Math.sin(f.p)*6,f.y+Math.cos(f.p*1.3)*5,4,0,7);x.fill()});x.shadowBlur=0;
+ // bats
+ x.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--bat');
+ bats.forEach(b=>{const f=Math.sin(b.w)*10,d=Math.sign(b.vx);x.beginPath();x.moveTo(b.x,b.y);x.quadraticCurveTo(b.x-14,b.y-12-f,b.x-26,b.y-2+f*.3);x.quadraticCurveTo(b.x-14,b.y+2,b.x,b.y+6);x.quadraticCurveTo(b.x+14,b.y+2,b.x+26,b.y-2+f*.3);x.quadraticCurveTo(b.x+14,b.y-12-f,b.x,b.y);x.fill();x.beginPath();x.arc(b.x+d*2,b.y,6,0,7);x.fill()});
+ // moth
+ const fl=Math.sin(t/3)*.35+.65;x.save();x.translate(m.x,m.y);x.fillStyle='#f3e9c6';
+ [-1,1].forEach(s=>{x.beginPath();x.ellipse(s*11*fl,-4,12*fl,9,s*.5,0,7);x.fill();x.beginPath();x.ellipse(s*8*fl,7,7*fl,6,-s*.4,0,7);x.fill()});
+ x.fillStyle='#c9b98d';x.beginPath();x.ellipse(0,2,3.5,11,0,0,7);x.fill();x.restore();
+}
+function loop(){if(run)step();draw();requestAnimationFrame(loop)}loop();
+</script>
+</body>
+</html>
